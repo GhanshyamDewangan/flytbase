@@ -680,6 +680,10 @@ class OpenCVVideoExtractor:
                 if not ok or frame_bgr is None:
                     break
 
+                if frame_idx % sample_step != 0:
+                    frame_idx += 1
+                    continue
+
                 h, w = frame_bgr.shape[:2]
                 if w > 720:
                     frame_bgr = cv2.resize(frame_bgr, (720, int(h * (720.0 / w))))
@@ -687,64 +691,63 @@ class OpenCVVideoExtractor:
                 detections, lighting, engine_label = self._detect_frame(frame_bgr, bg_sub)
                 tracked = tracker.update(detections)
 
-                if frame_idx % sample_step == 0:
-                    sample_num += 1
-                    offset_sec = round(frame_idx / fps, 2) if fps > 0 else float(sample_num)
-                    ts = base_ts + timedelta(seconds=offset_sec)
-                    frame_id = f"VID-{stem}-{sample_num:03d}"
+                sample_num += 1
+                offset_sec = round(frame_idx / fps, 2) if fps > 0 else float(sample_num)
+                ts = base_ts + timedelta(seconds=offset_sec)
+                frame_id = f"VID-{stem}-{sample_num:03d}"
 
-                    annotated, cv_summary = _draw_annotations(
-                        frame_bgr, tracked, zone, lighting, frame_idx, engine_label
-                    )
-                    image_path = frames_dir / f"{frame_id}.jpg"
-                    cv2.imwrite(str(image_path), annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                annotated, cv_summary = _draw_annotations(
+                    frame_bgr, tracked, zone, lighting, frame_idx, engine_label
+                )
+                image_path = frames_dir / f"{frame_id}.jpg"
+                cv2.imwrite(str(image_path), annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
-                    description = self._build_cv_description(
-                        filename=filename,
-                        zone=zone,
-                        offset_sec=offset_sec,
+                description = self._build_cv_description(
+                    filename=filename,
+                    zone=zone,
+                    offset_sec=offset_sec,
+                    cv_summary=cv_summary,
+                )
+
+                entity_hints: dict[str, str] = {}
+                if cv_summary["person_count"] > 0:
+                    entity_hints["person"] = f"person:cctv-{stem.lower()}"
+                if cv_summary["vehicle_like_count"] > 0:
+                    color_tag = cv_summary["dominant_color"] or "unknown"
+                    entity_hints["vehicle"] = f"veh:cctv-{color_tag}-{stem.lower()}"
+
+                steps.append(
+                    ExtractedVideoStep(
+                        frame=FrameInput(
+                            frame_id=frame_id,
+                            drone_id=drone_id,
+                            timestamp=ts,
+                            description=description,
+                            source_type="vision_model",
+                            entity_hints=entity_hints,
+                            extra_metadata={
+                                "video_file": filename,
+                                "timestamp_offset_sec": offset_sec,
+                                "image_url": f"/api/v1/frames/{frame_id}/image",
+                                "cv_metrics": cv_summary,
+                            },
+                        ),
+                        telemetry=TelemetryInput(
+                            frame_id=frame_id,
+                            timestamp=ts,
+                            drone_id=drone_id,
+                            latitude=lat,
+                            longitude=lon,
+                            altitude=30.0,
+                            heading=90.0,
+                            speed=0.0,
+                            drone_status="cctv_hover",
+                            monitored_zone=zone,
+                        ),
+                        image_path=str(image_path),
                         cv_summary=cv_summary,
                     )
-
-                    entity_hints: dict[str, str] = {}
-                    if cv_summary["person_count"] > 0:
-                        entity_hints["person"] = f"person:cctv-{stem.lower()}"
-                    if cv_summary["vehicle_like_count"] > 0:
-                        color_tag = cv_summary["dominant_color"] or "unknown"
-                        entity_hints["vehicle"] = f"veh:cctv-{color_tag}-{stem.lower()}"
-
-                    steps.append(
-                        ExtractedVideoStep(
-                            frame=FrameInput(
-                                frame_id=frame_id,
-                                drone_id=drone_id,
-                                timestamp=ts,
-                                description=description,
-                                source_type="vision_model",
-                                entity_hints=entity_hints,
-                                extra_metadata={
-                                    "video_file": filename,
-                                    "timestamp_offset_sec": offset_sec,
-                                    "image_url": f"/api/v1/frames/{frame_id}/image",
-                                    "cv_metrics": cv_summary,
-                                },
-                            ),
-                            telemetry=TelemetryInput(
-                                frame_id=frame_id,
-                                timestamp=ts,
-                                drone_id=drone_id,
-                                latitude=lat,
-                                longitude=lon,
-                                altitude=30.0,
-                                heading=90.0,
-                                speed=0.0,
-                                drone_status="cctv_hover",
-                                monitored_zone=zone,
-                            ),
-                            image_path=str(image_path),
-                            cv_summary=cv_summary,
-                        )
-                    )
+                )
 
                 frame_idx += 1
         finally:
