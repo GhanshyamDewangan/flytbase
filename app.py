@@ -1,7 +1,7 @@
 """
 Hugging Face Spaces entrypoint.
 Integrates FastAPI (/api/v1/*) + compiled React SaaS frontend (frontend/dist)
-with Gradio 5 + ZeroGPU (@spaces.GPU) proxy.
+with Gradio 5 + ZeroGPU (@spaces.GPU) while keeping Gradio's healthcheck routes intact.
 """
 
 import os
@@ -35,7 +35,6 @@ except ImportError:
     spaces = None
 
 import uvicorn  # noqa: E402
-from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
@@ -47,11 +46,10 @@ from app.main import app as fastapi_app  # noqa: E402
 from app.repositories.seed import seed_initial_data  # noqa: E402
 
 
-def _attach_react_and_api(target_app) -> None:
+def _attach_react_and_api(target_app, *, spa_at_root: bool) -> None:
     """Attach /api/v1/*, /assets/*, and React SPA routes to a FastAPI app."""
     settings = get_settings()
 
-    # Ensure DB tables + default seed exist
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_initial_data(db)
@@ -65,21 +63,18 @@ def _attach_react_and_api(target_app) -> None:
         if assets_dir.exists():
             target_app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="react_assets")
 
-        # Remove any existing root "/" route (e.g. Gradio's default UI) so React loads at "/"
-        target_app.router.routes = [
-            r for r in target_app.router.routes if getattr(r, "path", None) != "/"
-        ]
-
-        @target_app.get("/", include_in_schema=False)
-        async def serve_root():
+        @target_app.get("/dashboard", include_in_schema=False)
+        @target_app.get("/dashboard/{full_path:path}", include_in_schema=False)
+        async def serve_dashboard(full_path: str = ""):
             return FileResponse(FRONTEND_DIST / "index.html")
 
-        @target_app.get("/{full_path:path}", include_in_schema=False)
-        async def serve_spa(full_path: str):
-            candidate = (FRONTEND_DIST / full_path).resolve()
-            if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
-                return FileResponse(candidate)
-            return FileResponse(FRONTEND_DIST / "index.html")
+        if spa_at_root:
+            @target_app.get("/{full_path:path}", include_in_schema=False)
+            async def serve_spa(full_path: str):
+                candidate = (FRONTEND_DIST / full_path).resolve()
+                if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
+                    return FileResponse(candidate)
+                return FileResponse(FRONTEND_DIST / "index.html")
 
 
 if __name__ == "__main__":
@@ -88,10 +83,14 @@ if __name__ == "__main__":
         def _zerogpu_health() -> str:
             return "Drone Security Analyst ZeroGPU ready"
 
-        with gr.Blocks() as _hf_blocks:
-            btn = gr.Button("Status")
-            out = gr.Textbox()
-            btn.click(_zerogpu_health, outputs=out)
+        with gr.Blocks(fill_height=True, css=".gradio-container { padding: 0 !important; max-width: 100% !important; }") as _hf_blocks:
+            gr.HTML(
+                '<iframe src="/dashboard" style="width:100%;height:97vh;border:none;display:block;"></iframe>'
+            )
+            with gr.Row(visible=False):
+                btn = gr.Button("Status")
+                out = gr.Textbox()
+                btn.click(_zerogpu_health, outputs=out)
 
         _hf_blocks.launch(
             server_name="127.0.0.1",
@@ -99,11 +98,11 @@ if __name__ == "__main__":
             prevent_thread_lock=True,
             quiet=True,
         )
-        _attach_react_and_api(_hf_blocks.server.config.app)
-        print("[HF Startup] Attached FastAPI + React SPA to Gradio ZeroGPU server on 7865", flush=True)
+        _attach_react_and_api(_hf_blocks.server.config.app, spa_at_root=False)
+        print("[HF Startup] Mounted React /dashboard + FastAPI /api/v1 on Gradio ZeroGPU", flush=True)
         while True:
             time.sleep(3600)
     else:
-        _attach_react_and_api(fastapi_app)
+        _attach_react_and_api(fastapi_app, spa_at_root=True)
         port = int(os.environ.get("PORT", "7860"))
         uvicorn.run(fastapi_app, host="0.0.0.0", port=port)

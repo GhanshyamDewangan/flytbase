@@ -35,6 +35,7 @@ export function App() {
             <Route path="/analytics" element={<AnalyticsPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<OverviewPage />} />
           </Route>
         </Routes>
       </BrowserRouter>
