@@ -263,10 +263,18 @@ class OpenCVVideoExtractor:
         return None
 
     def _footage_root(self) -> Path:
-        return Path(self.settings.footage_dir).resolve()
+        configured = Path(self.settings.footage_dir)
+        if configured.exists():
+            return configured.resolve()
+        repo_footage = Path(__file__).resolve().parents[3] / "footage"
+        return repo_footage.resolve()
 
     def _frames_root(self) -> Path:
-        path = Path(self.settings.frames_output_dir).resolve()
+        configured = Path(self.settings.frames_output_dir)
+        if not configured.is_absolute():
+            # Anchor relative path inside backend/ so root app.py and backend/ share frames
+            configured = Path(__file__).resolve().parents[2] / configured
+        path = configured.resolve()
         path.mkdir(parents=True, exist_ok=True)
         return path
 

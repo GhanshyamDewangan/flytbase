@@ -115,8 +115,14 @@ def list_frames(
 @frames_router.get("/{frame_id}/image")
 def get_frame_image(frame_id: str) -> FileResponse:
     settings = get_settings()
-    img_path = (Path(settings.frames_output_dir).resolve() / f"{frame_id}.jpg").resolve()
-    if not img_path.exists() or img_path.parent != Path(settings.frames_output_dir).resolve():
+    base_dir = Path(settings.frames_output_dir)
+    if not base_dir.is_absolute():
+        backend_rel = Path(__file__).resolve().parents[3] / base_dir
+        if backend_rel.exists():
+            base_dir = backend_rel
+    base_resolved = base_dir.resolve()
+    img_path = (base_resolved / f"{frame_id}.jpg").resolve()
+    if not img_path.exists() or img_path.parent != base_resolved:
         raise NotFoundError("FrameImage", frame_id)
     return FileResponse(img_path, media_type="image/jpeg")
 
