@@ -56,7 +56,14 @@ if gr is not None:
         out = gr.Textbox()
         btn.click(_zerogpu_health, outputs=out)
 
-    gr.mount_gradio_app(fastapi_app, _hf_blocks, path="/gradio")
+    # Trigger Gradio + ZeroGPU startup-report on internal port 7861 while FastAPI+React own 7860
+    if spaces is not None:
+        _hf_blocks.launch(
+            server_name="127.0.0.1",
+            server_port=7861,
+            prevent_thread_lock=True,
+            quiet=True,
+        )
 
 if FRONTEND_DIST.exists():
     assets_dir = FRONTEND_DIST / "assets"
