@@ -249,7 +249,7 @@ class OpenCVVideoExtractor:
         self._yolo_net = self._load_yolo_net()
 
     def _ensure_lfs_assets(self) -> None:
-        """If Render cloned Git LFS pointer stubs (<2KB), fetch real binaries from GitHub media."""
+        """Ensure YOLOv8n ONNX and sample CCTV MP4s exist as real binaries (handles Render root=backend & Git LFS)."""
         media_base = "https://media.githubusercontent.com/media/GhanshyamDewangan/flytbase/main"
         targets: list[tuple[Path, str]] = [
             (
@@ -258,21 +258,30 @@ class OpenCVVideoExtractor:
             )
         ]
         footage_root = self._footage_root()
-        if footage_root.exists():
-            for fp in footage_root.iterdir():
-                if fp.is_file() and fp.suffix.lower() in self.VIDEO_EXTENSIONS:
-                    targets.append((fp, f"{media_base}/footage/{fp.name}"))
+        footage_root.mkdir(parents=True, exist_ok=True)
+        known_videos = [
+            "gemini_generated_video_4ff202e2.mp4",
+            "gemini_generated_video_79002c85.mp4",
+            "gemini_generated_video_9a477094.mp4",
+        ]
+        for vname in known_videos:
+            targets.append((footage_root / vname, f"{media_base}/footage/{vname}"))
+
+        for fp in footage_root.iterdir():
+            if fp.is_file() and fp.suffix.lower() in self.VIDEO_EXTENSIONS and fp.name not in known_videos:
+                targets.append((fp, f"{media_base}/footage/{fp.name}"))
 
         for local_path, url in targets:
-            if local_path.exists() and local_path.stat().st_size < 2048:
+            if not local_path.exists() or local_path.stat().st_size < 2048:
                 try:
-                    with httpx.Client(follow_redirects=True, timeout=30.0) as client:
+                    local_path.parent.mkdir(parents=True, exist_ok=True)
+                    with httpx.Client(follow_redirects=True, timeout=45.0) as client:
                         resp = client.get(url)
                         if resp.status_code == 200 and len(resp.content) > 2048:
                             local_path.write_bytes(resp.content)
-                            logger.info("Hydrated LFS asset %s (%d bytes)", local_path.name, len(resp.content))
+                            logger.info("Hydrated asset %s (%d bytes)", local_path.name, len(resp.content))
                 except Exception as exc:
-                    logger.warning("Failed to hydrate LFS asset %s: %s", local_path.name, exc)
+                    logger.warning("Failed to hydrate asset %s: %s", local_path.name, exc)
 
     def _load_yolo_net(self) -> Any | None:
         candidates = [
