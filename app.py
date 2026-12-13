@@ -106,7 +106,7 @@ if __name__ == "__main__":
             prevent_thread_lock=True,
             quiet=True,
         )
-        _attach_react_and_api(_hf_blocks.server.app)
+        _attach_react_and_api(_hf_blocks.server.config.app)
         print("[HF Startup] Attached FastAPI + React SPA to Gradio ZeroGPU server on 7865", flush=True)
         while True:
             time.sleep(3600)
