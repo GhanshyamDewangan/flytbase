@@ -56,11 +56,11 @@ if gr is not None:
         out = gr.Textbox()
         btn.click(_zerogpu_health, outputs=out)
 
-    # Trigger Gradio + ZeroGPU startup-report on internal port 7861 while FastAPI+React own 7860
+    # Trigger Gradio + ZeroGPU startup-report on internal port 7865 while FastAPI+React own 7860
     if spaces is not None:
         _hf_blocks.launch(
             server_name="127.0.0.1",
-            server_port=7861,
+            server_port=7865,
             prevent_thread_lock=True,
             quiet=True,
         )
