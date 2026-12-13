@@ -2,7 +2,7 @@
 title: Flytbase
 emoji: 🛡️
 colorFrom: blue
-colorTo: slate
+colorTo: gray
 sdk: gradio
 sdk_version: 6.33.0
 python_version: '3.12'
