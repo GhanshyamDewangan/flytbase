@@ -44,13 +44,25 @@ export function BackendWakeGate({ children }: { children: ReactNode }) {
       }
     }
     if (status === 'ready') {
+      let consecutiveFailures = 0
       const healthWatch = window.setInterval(async () => {
-        const ok = await checkBackendReady(5000)
-        if (!ok) setStatus('sleeping')
-      }, 25000)
+        if (qc.isMutating() > 0) {
+          consecutiveFailures = 0
+          return
+        }
+        const ok = await checkBackendReady(10000)
+        if (ok) {
+          consecutiveFailures = 0
+        } else {
+          consecutiveFailures += 1
+          if (consecutiveFailures >= 3) {
+            setStatus('sleeping')
+          }
+        }
+      }, 30000)
       return () => window.clearInterval(healthWatch)
     }
-  }, [status, probe])
+  }, [status, probe, qc])
 
   if (status === 'ready') {
     return <>{children}</>

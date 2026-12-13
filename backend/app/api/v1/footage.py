@@ -107,7 +107,8 @@ async def stream_annotated_footage(
 async def process_footage_video(
     payload: ProcessVideoRequest, db: Session = Depends(get_db)
 ) -> ProcessVideoResponse:
-    steps = _extractor.extract_and_analyze(
+    steps = await asyncio.to_thread(
+        _extractor.extract_and_analyze,
         filename=payload.filename,
         zone=payload.zone,
         drone_id=payload.drone_id,
