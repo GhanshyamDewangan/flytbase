@@ -19,6 +19,7 @@ export function LiveMonitoringPage() {
   const [videoMaxFrames, setVideoMaxFrames] = useState(5)
   const [videoResult, setVideoResult] = useState<string | null>(null)
   const [streamMode, setStreamMode] = useState<'annotated' | 'raw'>('annotated')
+  const [frameScope, setFrameScope] = useState<'video' | 'all'>('video')
 
   const { data: scenarios } = useQuery({
     queryKey: ['scenarios'],
@@ -45,9 +46,12 @@ export function LiveMonitoringPage() {
     queryFn: api.getSimulationStatus,
     refetchInterval: 1000,
   })
+  const activeVideoFilter =
+    frameScope === 'video' && selectedVideo && status?.status !== 'running' ? selectedVideo : undefined
+
   const { data: recentFrames } = useQuery({
-    queryKey: ['live-frames'],
-    queryFn: () => api.searchFrames({ limit: 8 }),
+    queryKey: ['live-frames', activeVideoFilter ?? 'all'],
+    queryFn: () => api.searchFrames({ limit: 8, q: activeVideoFilter }),
     refetchInterval: 1500,
   })
 
@@ -371,7 +375,36 @@ export function LiveMonitoringPage() {
       </div>
 
       <Card>
-        <CardHeader title="Recent Processed Observations" subtitle="Live feed from indexed frames" />
+        <CardHeader
+          title="Recent Processed Observations"
+          subtitle={
+            activeVideoFilter
+              ? `Indexed frames for ${activeVideoFilter}`
+              : 'Live feed from all indexed frames'
+          }
+          action={
+            selectedVideo && (
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 text-xs">
+                <button
+                  onClick={() => setFrameScope('video')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    frameScope === 'video' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  Selected Video
+                </button>
+                <button
+                  onClick={() => setFrameScope('all')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    frameScope === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  All Frames
+                </button>
+              </div>
+            )
+          }
+        />
         <div className="divide-y divide-slate-100">
           {recentFrames && recentFrames.items.length > 0 ? (
             recentFrames.items.map((f) => (

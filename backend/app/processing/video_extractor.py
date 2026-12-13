@@ -664,6 +664,7 @@ class OpenCVVideoExtractor:
         frames_dir = self._frames_root()
         raw_stem = video_path.stem.upper()
         stem = raw_stem[-8:] if len(raw_stem) > 10 else raw_stem
+        zone_tag = "".join(w[0] for w in zone.upper().split())[:3] or "ZN"
 
         bg_sub = cv2.createBackgroundSubtractorMOG2(history=120, varThreshold=32, detectShadows=True)
         tracker = SimpleCentroidTracker()
@@ -694,7 +695,7 @@ class OpenCVVideoExtractor:
                 sample_num += 1
                 offset_sec = round(frame_idx / fps, 2) if fps > 0 else float(sample_num)
                 ts = base_ts + timedelta(seconds=offset_sec)
-                frame_id = f"VID-{stem}-{sample_num:03d}"
+                frame_id = f"VID-{stem}-{zone_tag}-{sample_num:03d}"
 
                 annotated, cv_summary = _draw_annotations(
                     frame_bgr, tracked, zone, lighting, frame_idx, engine_label
