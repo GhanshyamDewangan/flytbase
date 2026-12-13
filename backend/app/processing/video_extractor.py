@@ -526,6 +526,20 @@ class OpenCVVideoExtractor:
         if filename in self._tracks_cache:
             return self._tracks_cache[filename]
 
+        bundled_tracks = (
+            Path(__file__).resolve().parents[1]
+            / "data"
+            / "tracks"
+            / f"{Path(filename).stem}.tracks.json"
+        )
+        if bundled_tracks.exists():
+            try:
+                data = json.loads(bundled_tracks.read_text(encoding="utf-8"))
+                self._tracks_cache[filename] = data
+                return data
+            except Exception as exc:
+                logger.warning("Failed to read bundled tracks %s: %s", bundled_tracks.name, exc)
+
         root = self._footage_root()
         video_path = (root / filename).resolve()
         if not video_path.exists() or video_path.parent != root:
