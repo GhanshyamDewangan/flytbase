@@ -24,6 +24,34 @@ export interface VideoFileInfo {
   public_url?: string | null
 }
 
+export interface TrackedObjectMeta {
+  track_id: number
+  label: string
+  color: string | null
+  confidence: number
+  moving: boolean
+  bbox: [number, number, number, number]
+  trail: [number, number][]
+}
+
+export interface TrackFrameMeta {
+  t: number
+  frame_idx: number
+  lighting: string
+  person_count: number
+  vehicle_count: number
+  bike_count: number
+  objects: TrackedObjectMeta[]
+}
+
+export interface VideoTracksResponse {
+  filename: string
+  fps: number
+  duration_seconds: number
+  detector: string
+  frames: TrackFrameMeta[]
+}
+
 export interface ProcessVideoResponse {
   filename: string
   zone: string

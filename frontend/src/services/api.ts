@@ -17,6 +17,7 @@ import type {
   SimulationStatus,
   VehicleActivity,
   VideoFileInfo,
+  VideoTracksResponse,
 } from '../types/api'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
@@ -124,6 +125,8 @@ export const api = {
 
   // Footage
   listFootageVideos: () => request<VideoFileInfo[]>('/footage/videos'),
+  getFootageTracks: (filename: string) =>
+    request<VideoTracksResponse>(`/footage/tracks/${encodeURIComponent(filename)}`),
   processFootageVideo: (body: {
     filename: string
     zone: string

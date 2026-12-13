@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from math import hypot
 from pathlib import Path
 from typing import Any
+import json
 import time
 
 import cv2
@@ -248,6 +249,7 @@ class OpenCVVideoExtractor:
         self._ensure_lfs_assets()
         self._yolo_net = self._load_yolo_net()
         self._stream_cache: dict[tuple[str, str], list[bytes]] = {}
+        self._tracks_cache: dict[str, dict[str, Any]] = {}
 
     def _ensure_lfs_assets(self) -> None:
         """Ensure YOLOv8n ONNX and sample CCTV MP4s exist as real binaries (handles Render root=backend & Git LFS)."""
@@ -518,6 +520,112 @@ class OpenCVVideoExtractor:
                     b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
                 )
                 time.sleep(0.08)
+
+    def get_video_tracks(self, filename: str) -> dict[str, Any]:
+        """Return per-frame YOLOv8n + OpenCV CentroidTracker metadata (normalized 0..1 coords)."""
+        if filename in self._tracks_cache:
+            return self._tracks_cache[filename]
+
+        root = self._footage_root()
+        video_path = (root / filename).resolve()
+        if not video_path.exists() or video_path.parent != root:
+            raise NotFoundError("Video", filename)
+
+        tracks_file = video_path.with_suffix(".tracks.json")
+        if tracks_file.exists():
+            try:
+                data = json.loads(tracks_file.read_text(encoding="utf-8"))
+                self._tracks_cache[filename] = data
+                return data
+            except Exception as exc:
+                logger.warning("Failed to read cached tracks %s: %s", tracks_file.name, exc)
+
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            return {"filename": filename, "fps": 24.0, "duration_seconds": 0.0, "frames": []}
+
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        bg_sub = cv2.createBackgroundSubtractorMOG2(history=120, varThreshold=32, detectShadows=True)
+        tracker = SimpleCentroidTracker()
+        frame_idx = 0
+        frames_out: list[dict[str, Any]] = []
+        engine_label = "YOLOV8N + TRACKER" if self._yolo_net is not None else "MOG2 + TRACKER"
+
+        try:
+            while True:
+                ok, frame_bgr = cap.read()
+                if not ok or frame_bgr is None:
+                    break
+                frame_idx += 1
+                if frame_idx % 2 != 1:
+                    continue
+
+                h, w = frame_bgr.shape[:2]
+                if w > 640:
+                    frame_bgr = cv2.resize(frame_bgr, (640, int(h * (640.0 / w))))
+                fh, fw = frame_bgr.shape[:2]
+
+                detections, lighting, engine_label = self._detect_frame(frame_bgr, bg_sub)
+                tracked = tracker.update(detections)
+
+                person_count = 0
+                vehicle_count = 0
+                bike_count = 0
+                objects_out: list[dict[str, Any]] = []
+
+                for tr in tracked:
+                    lbl = tr.label.upper()
+                    if lbl == "PERSON":
+                        person_count += 1
+                    elif lbl in ("BICYCLE", "MOTORCYCLE"):
+                        bike_count += 1
+                    else:
+                        vehicle_count += 1
+
+                    x, y, bw, bh = tr.bbox
+                    objects_out.append({
+                        "track_id": tr.track_id,
+                        "label": lbl,
+                        "color": tr.color_name.upper() if tr.color_name else None,
+                        "confidence": round(float(tr.confidence), 3),
+                        "moving": tr.moving,
+                        "bbox": [
+                            round(x / fw, 4),
+                            round(y / fh, 4),
+                            round(bw / fw, 4),
+                            round(bh / fh, 4),
+                        ],
+                        "trail": [
+                            [round(px / fw, 4), round(py / fh, 4)] for px, py in tr.trail
+                        ],
+                    })
+
+                frames_out.append({
+                    "t": round((frame_idx - 1) / fps, 3),
+                    "frame_idx": frame_idx,
+                    "lighting": lighting,
+                    "person_count": person_count,
+                    "vehicle_count": vehicle_count,
+                    "bike_count": bike_count,
+                    "objects": objects_out,
+                })
+        finally:
+            cap.release()
+
+        payload: dict[str, Any] = {
+            "filename": filename,
+            "fps": round(fps, 2),
+            "duration_seconds": round(total_frames / fps, 2) if fps > 0 else 0.0,
+            "detector": engine_label,
+            "frames": frames_out,
+        }
+        try:
+            tracks_file.write_text(json.dumps(payload), encoding="utf-8")
+        except Exception as exc:
+            logger.warning("Could not write tracks cache %s: %s", tracks_file.name, exc)
+        self._tracks_cache[filename] = payload
+        return payload
 
     def extract_and_analyze(
         self,

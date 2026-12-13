@@ -81,6 +81,11 @@ def stream_footage_video(filename: str) -> FileResponse:
     return FileResponse(video_path, media_type="video/mp4")
 
 
+@router.get("/tracks/{filename}")
+def get_footage_tracks(filename: str) -> dict:
+    return _extractor.get_video_tracks(filename)
+
+
 @router.get("/annotated-stream/{filename}")
 async def stream_annotated_footage(
     request: Request, filename: str, zone: str = "Main Gate"
