@@ -57,13 +57,6 @@ def _attach_react_and_api(target_app) -> None:
         seed_initial_data(db)
 
     if target_app is not fastapi_app:
-        target_app.add_middleware(
-            CORSMiddleware,
-            allow_origins=settings.cors_origin_list,
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
         register_exception_handlers(target_app)
         target_app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
 
