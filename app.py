@@ -93,8 +93,6 @@ if __name__ == "__main__":
                 btn.click(_zerogpu_health, outputs=out)
 
         _hf_blocks.launch(
-            server_name="127.0.0.1",
-            server_port=7865,
             prevent_thread_lock=True,
             quiet=True,
         )
