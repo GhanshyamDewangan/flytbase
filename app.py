@@ -1,11 +1,12 @@
 """
-Hugging Face Spaces entrypoint (port 7860).
-Serves the FastAPI backend (/api/v1/*) and compiled React SaaS frontend (frontend/dist)
-together in a single free Gradio/ZeroGPU Space.
+Hugging Face Spaces entrypoint.
+Integrates FastAPI (/api/v1/*) + compiled React SaaS frontend (frontend/dist)
+with Gradio 5 + ZeroGPU (@spaces.GPU) proxy.
 """
 
 import os
 import sys
+import time
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -19,7 +20,6 @@ sys.path = [str(BACKEND_DIR)] + [
 if "app" in sys.modules and not hasattr(sys.modules["app"], "__path__"):
     del sys.modules["app"]
 
-# Default to repo-root paths when running on Hugging Face Spaces
 os.environ.setdefault("FOOTAGE_DIR", str(ROOT_DIR / "footage"))
 os.environ.setdefault("FRAMES_OUTPUT_DIR", str(BACKEND_DIR / "data" / "frames"))
 os.environ.setdefault("YOLO_MODEL_PATH", str(BACKEND_DIR / "models" / "yolov8n.onnx"))
@@ -35,61 +35,82 @@ except ImportError:
     spaces = None
 
 import uvicorn  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
+from app.api.v1.router import api_v1_router  # noqa: E402
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.exceptions import register_exception_handlers  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
+from app.repositories.seed import seed_initial_data  # noqa: E402
 
-# Register a @spaces.GPU endpoint when running on Hugging Face ZeroGPU
-if gr is not None:
-    if spaces is not None:
+
+def _attach_react_and_api(target_app) -> None:
+    """Attach /api/v1/*, /assets/*, and React SPA routes to a FastAPI app."""
+    settings = get_settings()
+
+    # Ensure DB tables + default seed exist
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_initial_data(db)
+
+    if target_app is not fastapi_app:
+        target_app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+        register_exception_handlers(target_app)
+        target_app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
+
+    if FRONTEND_DIST.exists():
+        assets_dir = FRONTEND_DIST / "assets"
+        if assets_dir.exists():
+            target_app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="react_assets")
+
+        # Remove any existing root "/" route (e.g. Gradio's default UI) so React loads at "/"
+        target_app.router.routes = [
+            r for r in target_app.router.routes if getattr(r, "path", None) != "/"
+        ]
+
+        @target_app.get("/", include_in_schema=False)
+        async def serve_root():
+            return FileResponse(FRONTEND_DIST / "index.html")
+
+        @target_app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str):
+            candidate = (FRONTEND_DIST / full_path).resolve()
+            if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
+                return FileResponse(candidate)
+            return FileResponse(FRONTEND_DIST / "index.html")
+
+
+if __name__ == "__main__":
+    if gr is not None and spaces is not None:
         @spaces.GPU
         def _zerogpu_health() -> str:
             return "Drone Security Analyst ZeroGPU ready"
-    else:
-        def _zerogpu_health() -> str:
-            return "Drone Security Analyst ready"
 
-    with gr.Blocks() as _hf_blocks:
-        gr.Markdown("Drone Security Analyst — API & React UI mounted at `/`")
-        btn = gr.Button("Status")
-        out = gr.Textbox()
-        btn.click(_zerogpu_health, outputs=out)
+        with gr.Blocks() as _hf_blocks:
+            btn = gr.Button("Status")
+            out = gr.Textbox()
+            btn.click(_zerogpu_health, outputs=out)
 
-    # Trigger Gradio + ZeroGPU startup-report on internal port 7865 while FastAPI+React own 7860
-    if spaces is not None:
         _hf_blocks.launch(
             server_name="127.0.0.1",
             server_port=7865,
             prevent_thread_lock=True,
             quiet=True,
         )
-
-if FRONTEND_DIST.exists():
-    assets_dir = FRONTEND_DIST / "assets"
-    if assets_dir.exists():
-        fastapi_app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
-
-    @fastapi_app.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(full_path: str):
-        candidate = (FRONTEND_DIST / full_path).resolve()
-        if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
-            return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
-
-
-if __name__ == "__main__":
-    import socket
-
-    env_port = os.environ.get("GRADIO_SERVER_PORT") or os.environ.get("PORT") or "7860"
-    port = int(env_port)
-    print(
-        f"[HF Startup] PORT={os.environ.get('PORT')} "
-        f"GRADIO_SERVER_PORT={os.environ.get('GRADIO_SERVER_PORT')} chosen={port}",
-        flush=True,
-    )
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        if s.connect_ex(("127.0.0.1", port)) == 0:
-            print(f"[HF Startup] Port {port} already in use; trying 7861", flush=True)
-            port = 7861
-    uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
+        _attach_react_and_api(_hf_blocks.server.app)
+        print("[HF Startup] Attached FastAPI + React SPA to Gradio ZeroGPU server on 7865", flush=True)
+        while True:
+            time.sleep(3600)
+    else:
+        _attach_react_and_api(fastapi_app)
+        port = int(os.environ.get("PORT", "7860"))
+        uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
