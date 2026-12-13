@@ -1,3 +1,15 @@
+---
+title: Flytbase
+emoji: 🛡️
+colorFrom: blue
+colorTo: slate
+sdk: gradio
+sdk_version: 6.33.0
+python_version: '3.12'
+app_file: app.py
+pinned: false
+---
+
 # Drone Security Analyst — Agentic AI Surveillance Intelligence Platform
 
 A production-structured, simulation-first AI surveillance platform for a docked security drone monitoring an industrial/commercial property.
