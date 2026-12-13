@@ -21,6 +21,27 @@ import type {
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
+export function apiAssetUrl(apiPath: string): string {
+  if (BASE_URL.startsWith('http')) {
+    const origin = BASE_URL.replace(/\/api\/v1\/?$/, '')
+    return `${origin}${apiPath.startsWith('/') ? apiPath : `/${apiPath}`}`
+  }
+  return apiPath
+}
+
+export async function checkBackendReady(timeoutMs = 5000): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${BASE_URL}/health/ready`, { signal: controller.signal })
+    return res.ok
+  } catch {
+    return false
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: {

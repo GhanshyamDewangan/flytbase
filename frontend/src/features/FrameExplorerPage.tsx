@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Card, CardHeader, EmptyState, StatusBadge, formatUtc } from '../components/ui'
-import { api } from '../services/api'
+import { api, apiAssetUrl } from '../services/api'
 
 const ZONES = ['', 'Main Gate', 'Parking Area', 'Warehouse', 'Garage', 'Boundary Area', 'Loading Zone']
 const OBJECT_TYPES = ['', 'vehicle', 'person']
@@ -199,7 +199,7 @@ export function FrameExplorerPage() {
                   <div>
                     <span className="text-slate-500">Extracted CCTV Frame</span>
                     <img
-                      src={detail.extra_metadata.image_url}
+                      src={apiAssetUrl(detail.extra_metadata.image_url)}
                       alt={detail.frame_id}
                       className="mt-1.5 w-full rounded-lg border border-slate-200 object-cover"
                     />

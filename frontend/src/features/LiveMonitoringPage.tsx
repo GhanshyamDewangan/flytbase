@@ -3,7 +3,7 @@ import { ArrowRight, Film, Pause, Play, RotateCcw, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, CardHeader, EmptyState, StatusBadge, formatUtc } from '../components/ui'
-import { api } from '../services/api'
+import { api, apiAssetUrl } from '../services/api'
 
 const ZONES = ['Main Gate', 'Parking Area', 'Warehouse', 'Garage', 'Boundary Area', 'Loading Zone']
 
@@ -294,7 +294,9 @@ export function LiveMonitoringPage() {
               {streamMode === 'annotated' ? (
                 <img
                   key={`${selectedVideo}-${videoZone}-annotated`}
-                  src={`/api/v1/footage/annotated-stream/${encodeURIComponent(selectedVideo)}?zone=${encodeURIComponent(videoZone)}`}
+                  src={apiAssetUrl(
+                    `/api/v1/footage/annotated-stream/${encodeURIComponent(selectedVideo)}?zone=${encodeURIComponent(videoZone)}`
+                  )}
                   alt="Live OpenCV CCTV Tracking"
                   className="w-full max-h-80 object-contain rounded-lg bg-black border border-slate-200"
                 />
@@ -303,7 +305,7 @@ export function LiveMonitoringPage() {
                   key={selectedVideo}
                   controls
                   className="w-full max-h-80 rounded-lg bg-black border border-slate-200"
-                  src={`/api/v1/footage/stream/${encodeURIComponent(selectedVideo)}`}
+                  src={apiAssetUrl(`/api/v1/footage/stream/${encodeURIComponent(selectedVideo)}`)}
                 />
               )}
             </div>

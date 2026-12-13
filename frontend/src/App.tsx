@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BackendWakeGate } from './components/BackendWakeGate'
 import { Layout } from './components/Layout'
 import { AlertsPage } from './features/AlertsPage'
 import { AnalyticsPage } from './features/AnalyticsPage'
@@ -23,22 +24,24 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route path="/" element={<OverviewPage />} />
-            <Route path="/live" element={<LiveMonitoringPage />} />
-            <Route path="/timeline" element={<TimelinePage />} />
-            <Route path="/frames" element={<FrameExplorerPage />} />
-            <Route path="/events" element={<EventsPage />} />
-            <Route path="/alerts" element={<AlertsPage />} />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route path="/assistant" element={<AssistantPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<OverviewPage />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <BackendWakeGate>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="/" element={<OverviewPage />} />
+              <Route path="/live" element={<LiveMonitoringPage />} />
+              <Route path="/timeline" element={<TimelinePage />} />
+              <Route path="/frames" element={<FrameExplorerPage />} />
+              <Route path="/events" element={<EventsPage />} />
+              <Route path="/alerts" element={<AlertsPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<OverviewPage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </BackendWakeGate>
     </QueryClientProvider>
   )
 }
