@@ -8,6 +8,7 @@ from typing import Any
 import time
 
 import cv2
+import httpx
 import numpy as np
 
 from app.core.config import get_settings
@@ -244,7 +245,34 @@ class OpenCVVideoExtractor:
 
     def __init__(self) -> None:
         self.settings = get_settings()
+        self._ensure_lfs_assets()
         self._yolo_net = self._load_yolo_net()
+
+    def _ensure_lfs_assets(self) -> None:
+        """If Render cloned Git LFS pointer stubs (<2KB), fetch real binaries from GitHub media."""
+        media_base = "https://media.githubusercontent.com/media/GhanshyamDewangan/flytbase/main"
+        targets: list[tuple[Path, str]] = [
+            (
+                Path(__file__).resolve().parents[2] / "models" / "yolov8n.onnx",
+                f"{media_base}/backend/models/yolov8n.onnx",
+            )
+        ]
+        footage_root = self._footage_root()
+        if footage_root.exists():
+            for fp in footage_root.iterdir():
+                if fp.is_file() and fp.suffix.lower() in self.VIDEO_EXTENSIONS:
+                    targets.append((fp, f"{media_base}/footage/{fp.name}"))
+
+        for local_path, url in targets:
+            if local_path.exists() and local_path.stat().st_size < 2048:
+                try:
+                    with httpx.Client(follow_redirects=True, timeout=30.0) as client:
+                        resp = client.get(url)
+                        if resp.status_code == 200 and len(resp.content) > 2048:
+                            local_path.write_bytes(resp.content)
+                            logger.info("Hydrated LFS asset %s (%d bytes)", local_path.name, len(resp.content))
+                except Exception as exc:
+                    logger.warning("Failed to hydrate LFS asset %s: %s", local_path.name, exc)
 
     def _load_yolo_net(self) -> Any | None:
         candidates = [
