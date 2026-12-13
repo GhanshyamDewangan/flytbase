@@ -55,8 +55,12 @@ def _attach_react_and_api(target_app, *, spa_at_root: bool) -> None:
         seed_initial_data(db)
 
     if target_app is not fastapi_app:
+        existing_routes = list(target_app.router.routes)
+        target_app.router.routes.clear()
         register_exception_handlers(target_app)
         target_app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
+    else:
+        existing_routes = []
 
     if FRONTEND_DIST.exists():
         assets_dir = FRONTEND_DIST / "assets"
@@ -75,6 +79,9 @@ def _attach_react_and_api(target_app, *, spa_at_root: bool) -> None:
                 if full_path and candidate.is_file() and candidate.is_relative_to(FRONTEND_DIST.resolve()):
                     return FileResponse(candidate)
                 return FileResponse(FRONTEND_DIST / "index.html")
+
+    if existing_routes:
+        target_app.router.routes.extend(existing_routes)
 
 
 if __name__ == "__main__":
