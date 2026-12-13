@@ -21,6 +21,7 @@ export interface VideoFileInfo {
   duration_seconds: number
   width: number
   height: number
+  public_url?: string | null
 }
 
 export interface ProcessVideoResponse {

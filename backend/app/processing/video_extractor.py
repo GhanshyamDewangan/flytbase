@@ -247,6 +247,7 @@ class OpenCVVideoExtractor:
         self.settings = get_settings()
         self._ensure_lfs_assets()
         self._yolo_net = self._load_yolo_net()
+        self._stream_cache: dict[tuple[str, str], list[bytes]] = {}
 
     def _ensure_lfs_assets(self) -> None:
         """Ensure YOLOv8n ONNX and sample CCTV MP4s exist as real binaries (handles Render root=backend & Git LFS)."""
@@ -448,10 +449,20 @@ class OpenCVVideoExtractor:
     def stream_annotated_mjpeg(
         self, filename: str, zone: str = "Main Gate"
     ) -> Generator[bytes, None, None]:
-        """Yield MJPEG frames with real YOLOv8n/OpenCV detections and persistent tracking."""
+        """Yield MJPEG frames with real YOLOv8n/OpenCV detections, caching frames for smooth playback."""
         video_path = (self._footage_root() / filename).resolve()
         if not video_path.exists() or video_path.parent != self._footage_root():
             raise NotFoundError("Video", filename)
+
+        cache_key = (filename, zone)
+        if cache_key in self._stream_cache and self._stream_cache[cache_key]:
+            while True:
+                for jpg_bytes in self._stream_cache[cache_key]:
+                    yield (
+                        b"--frame\r\n"
+                        b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
+                    )
+                    time.sleep(0.08)
 
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
@@ -459,29 +470,28 @@ class OpenCVVideoExtractor:
 
         bg_sub = cv2.createBackgroundSubtractorMOG2(history=120, varThreshold=32, detectShadows=True)
         tracker = SimpleCentroidTracker()
-        fps = float(cap.get(cv2.CAP_PROP_FPS) or 20.0)
-        delay = min(0.08, 1.0 / max(fps, 12.0))
         frame_idx = 0
+        cached_frames: list[bytes] = []
 
         try:
             while True:
                 ok, frame_bgr = cap.read()
                 if not ok or frame_bgr is None:
+                    if cached_frames:
+                        self._stream_cache[cache_key] = cached_frames
+                        break
                     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                    bg_sub = cv2.createBackgroundSubtractorMOG2(
-                        history=120, varThreshold=32, detectShadows=True
-                    )
-                    tracker = SimpleCentroidTracker()
                     frame_idx = 0
                     continue
 
                 frame_idx += 1
-                if frame_idx % 2 == 1:
+                # Sample every 5th frame for fast CPU inference & smooth playback
+                if frame_idx % 5 != 1:
                     continue
 
                 h, w = frame_bgr.shape[:2]
-                if w > 720:
-                    frame_bgr = cv2.resize(frame_bgr, (720, int(h * (720.0 / w))))
+                if w > 640:
+                    frame_bgr = cv2.resize(frame_bgr, (640, int(h * (640.0 / w))))
 
                 detections, lighting, engine_label = self._detect_frame(frame_bgr, bg_sub)
                 tracked = tracker.update(detections)
@@ -489,15 +499,25 @@ class OpenCVVideoExtractor:
                     frame_bgr, tracked, zone, lighting, frame_idx, engine_label
                 )
 
-                ok_jpg, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                ok_jpg, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 72])
                 if ok_jpg:
+                    jpg_bytes = buf.tobytes()
+                    cached_frames.append(jpg_bytes)
                     yield (
                         b"--frame\r\n"
-                        b"Content-Type: image/jpeg\r\n\r\n" + buf.tobytes() + b"\r\n"
+                        b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
                     )
-                time.sleep(delay)
         finally:
             cap.release()
+
+        # Stream smoothly from RAM cache on subsequent loops (~0% CPU)
+        while cache_key in self._stream_cache:
+            for jpg_bytes in self._stream_cache[cache_key]:
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
+                )
+                time.sleep(0.08)
 
     def extract_and_analyze(
         self,

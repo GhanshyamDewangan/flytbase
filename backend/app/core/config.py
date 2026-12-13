@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     footage_dir: str = "../footage"
     frames_output_dir: str = "./data/frames"
     yolo_model_path: str = "./models/yolov8n.onnx"
+    supabase_url: str = ""
+    supabase_storage_bucket: str = "footage"
 
     @field_validator("cors_origins")
     @classmethod

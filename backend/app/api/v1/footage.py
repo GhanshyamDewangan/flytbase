@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import NotFoundError
 from app.processing.pipeline import FrameProcessingPipeline
@@ -26,6 +27,7 @@ class VideoFileOut(BaseModel):
     duration_seconds: float
     width: int
     height: int
+    public_url: str | None = None
 
 
 class ProcessVideoRequest(BaseModel):
@@ -50,6 +52,9 @@ class ProcessVideoResponse(BaseModel):
 
 @router.get("/videos", response_model=list[VideoFileOut])
 def list_footage_videos() -> list[VideoFileOut]:
+    settings = get_settings()
+    sb_url = settings.supabase_url.rstrip("/")
+    bucket = settings.supabase_storage_bucket
     return [
         VideoFileOut(
             filename=v.filename,
@@ -59,6 +64,9 @@ def list_footage_videos() -> list[VideoFileOut]:
             duration_seconds=v.duration_seconds,
             width=v.width,
             height=v.height,
+            public_url=(
+                f"{sb_url}/storage/v1/object/public/{bucket}/{v.filename}" if sb_url else None
+            ),
         )
         for v in _extractor.list_videos()
     ]

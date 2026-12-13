@@ -305,7 +305,10 @@ export function LiveMonitoringPage() {
                   key={selectedVideo}
                   controls
                   className="w-full max-h-80 rounded-lg bg-black border border-slate-200"
-                  src={apiAssetUrl(`/api/v1/footage/stream/${encodeURIComponent(selectedVideo)}`)}
+                  src={
+                    videos?.find((v) => v.filename === selectedVideo)?.public_url ||
+                    apiAssetUrl(`/api/v1/footage/stream/${encodeURIComponent(selectedVideo)}`)
+                  }
                 />
               )}
             </div>
