@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 os.environ["APP_ENV"] = "test"
 os.environ["AI_PROVIDER"] = "deterministic"
+os.environ["DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
 
 from app.core.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
