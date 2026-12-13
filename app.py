@@ -1,7 +1,7 @@
 """
 Hugging Face Spaces entrypoint (port 7860).
 Serves the FastAPI backend (/api/v1/*) and compiled React SaaS frontend (frontend/dist)
-together in a single free Gradio/Python Space.
+together in a single free Gradio/ZeroGPU Space.
 """
 
 import os
@@ -25,14 +25,38 @@ os.environ.setdefault("FRAMES_OUTPUT_DIR", str(BACKEND_DIR / "data" / "frames"))
 os.environ.setdefault("YOLO_MODEL_PATH", str(BACKEND_DIR / "models" / "yolov8n.onnx"))
 
 try:
-    import gradio as gr  # noqa: F401
+    import gradio as gr
 except ImportError:
     gr = None
+
+try:
+    import spaces
+except ImportError:
+    spaces = None
+
 import uvicorn  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from app.main import app as fastapi_app  # noqa: E402
+
+# Register a @spaces.GPU endpoint when running on Hugging Face ZeroGPU
+if gr is not None:
+    if spaces is not None:
+        @spaces.GPU
+        def _zerogpu_health() -> str:
+            return "Drone Security Analyst ZeroGPU ready"
+    else:
+        def _zerogpu_health() -> str:
+            return "Drone Security Analyst ready"
+
+    with gr.Blocks() as _hf_blocks:
+        gr.Markdown("Drone Security Analyst — API & React UI mounted at `/`")
+        btn = gr.Button("Status")
+        out = gr.Textbox()
+        btn.click(_zerogpu_health, outputs=out)
+
+    gr.mount_gradio_app(fastapi_app, _hf_blocks, path="/gradio")
 
 if FRONTEND_DIST.exists():
     assets_dir = FRONTEND_DIST / "assets"
