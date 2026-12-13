@@ -72,5 +72,17 @@ if FRONTEND_DIST.exists():
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", "7860"))
+    import socket
+
+    env_port = os.environ.get("GRADIO_SERVER_PORT") or os.environ.get("PORT") or "7860"
+    port = int(env_port)
+    print(
+        f"[HF Startup] PORT={os.environ.get('PORT')} "
+        f"GRADIO_SERVER_PORT={os.environ.get('GRADIO_SERVER_PORT')} chosen={port}",
+        flush=True,
+    )
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if s.connect_ex(("127.0.0.1", port)) == 0:
+            print(f"[HF Startup] Port {port} already in use; trying 7861", flush=True)
+            port = 7861
     uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
